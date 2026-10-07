@@ -1,0 +1,39 @@
+[100%] Built target test_tsqr_q (blass 100k)
+n=10000 P=1  Average time    : 0.150825 seconds
+n=10000 P=2  Average time    : 0.0824853 seconds
+n=10000 P=4  Average time    : 0.056323 seconds
+n=10000 P=8  Average time    : 0.0341928 seconds
+
+[100%] Built target test_tsqr_q (blass 10k)
+n=10000 P=1  Average time    : 0.00962655 seconds
+n=10000 P=2  Average time    : 0.00523708 seconds
+n=10000 P=4  Average time    : 0.00345638 seconds
+n=10000 P=8  Average time    : 0.00244678 seconds
+__________________________________________________________________________________________________________________
+
+________________________ PYLOM  10k _____________________
+n=10000 P=1  Average time    : 0.006678 seconds
+n=10000 P=2  Average time    : 0.004206 seconds
+n=10000 P=4  Average time    : 0.002496 seconds
+n=10000 P=8  Average time    : 0.003242 seconds
+
+________________________ PYLOM  100k _____________________
+n=100000 P=1  Average time    : 0.190524 seconds
+n=100000 P=2  Average time    : 0.089955 seconds
+n=100000 P=4  Average time    : 0.056017 seconds
+n=100000 P=8  Average time    : 0.041868 seconds
+
+__________________________________________________________________________________________________________________
+[100%] Built target test_tsqr_q (10k)
+
+n=10000 P=1  Average time    : 0.0587389 seconds
+n=10000 P=2  Average time    : 0.0217887 seconds
+n=10000 P=4  Average time    : 0.0152283 seconds
+n=10000 P=8  Average time    : 0.010395 seconds
+
+
+[100%] Built target test_tsqr_q (100k)
+n=100000 P=1  Average time    : 2.2904 seconds
+n=100000 P=2  Average time    : 1.22553 seconds
+n=100000 P=4  Average time    : 0.475707 seconds
+n=100000 P=8  Average time    : 0.292771 seconds

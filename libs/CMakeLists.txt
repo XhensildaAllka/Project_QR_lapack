@@ -1,0 +1,7 @@
+add_subdirectory(mpi_utils)
+add_subdirectory(matrix)
+add_subdirectory(householder_qr)
+add_subdirectory(tsqr)
+add_subdirectory(tsqr_hr)
+add_subdirectory(tsqr_q)
+add_subdirectory(rbk)

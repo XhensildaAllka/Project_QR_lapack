@@ -1,0 +1,24 @@
+# CMake build output
+build/
+CMakeCache.txt
+CMakeFiles/
+
+# Compiled files
+*.o
+*.a
+*.so
+*.out
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store

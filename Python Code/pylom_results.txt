@@ -1,0 +1,8 @@
+n=10000 P=1  Average time    : 0.006678 seconds
+n=10000 P=2  Average time    : 0.004206 seconds
+n=10000 P=4  Average time    : 0.002496 seconds
+n=10000 P=8  Average time    : 0.003242 seconds
+n=100000 P=1  Average time    : 0.190524 seconds
+n=100000 P=2  Average time    : 0.089955 seconds
+n=100000 P=4  Average time    : 0.056017 seconds
+n=100000 P=8  Average time    : 0.041868 seconds
