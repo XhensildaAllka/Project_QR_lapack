@@ -22,6 +22,7 @@ struct RBKParams {
     uint64_t   seed               = 12345;  // seed of the random test matrix
     OrthMethod method             = OrthMethod::TSQR;
     bool       checkOrthogonality = true;   // also compute max|S^T S - I| (one extra allreduce)
+    bool       symmetric          = true;   // true: symmetrize H + syevd;  false: general A (geev, no symmetrization)
 };
 
 // Time spent in each stage, in seconds, on THIS rank.
@@ -36,13 +37,14 @@ struct RBKTimings {
 template <typename RTYPE, typename ITYPE>
 struct RBKResult {
     std::vector<RTYPE>  ritzValues;         // ALL (q+1)*l Ritz values, largest first
+    std::vector<RTYPE>  ritzValuesImag;     // imaginary parts of the Ritz values (all 0 if symmetric)
     Matrix<RTYPE, ITYPE> ritzVectors;       // n_local x k : this rank's rows of the k top Ritz vectors
     std::vector<RTYPE>  residuals;          // k values ||A v - xi v||  (small = accurate eigenpair)
     RTYPE               orthogonalityError; // max|S^T S - I| of the Krylov basis (-1 if not computed)
     RBKTimings          timings;
 
     RBKResult(ITYPE nLocal, ITYPE k)
-        : ritzValues(), ritzVectors(nLocal, k), residuals(k, RTYPE(0)), orthogonalityError(RTYPE(-1)), timings() {}
+        : ritzValues(), ritzValuesImag(), ritzVectors(nLocal, k), residuals(k, RTYPE(0)), orthogonalityError(RTYPE(-1)), timings() {}
 };
 
 // Randomized Block Krylov method for the largest eigenvalues of a symmetric matrix

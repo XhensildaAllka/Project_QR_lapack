@@ -26,6 +26,7 @@ inline uint64_t splitmix64(uint64_t x) {
 }
 
 // standard normal number (Box-Muller) attached to a given index
+// returns a random number from a standard normal distribution,
 inline double gaussianAt(uint64_t seed, uint64_t index) {
     const double pi = 3.14159265358979323846;
     uint64_t h1 = splitmix64(seed ^ splitmix64(index));
@@ -77,9 +78,14 @@ void blockGramSchmidt(Matrix<RTYPE, ITYPE>& B,
     std::vector<RTYPE> C(static_cast<size_t>(numBlocks) * blockLen);
 
     for (int pass = 0; pass < 2; ++pass) {
-        for (ITYPE j = 0; j < numBlocks; ++j) localAtB(S[j], B, &C[j * blockLen], RTYPE(0));
+        for (ITYPE j = 0; j < numBlocks; ++j) {
+            localAtB(S[j], B, &C[j * blockLen], RTYPE(0));
+        }
+        
         allreduceSum(C.data(), static_cast<int>(C.size()));
-        for (ITYPE j = 0; j < numBlocks; ++j) addScaledProduct(B, S[j], &C[j * blockLen], l, RTYPE(-1));
+        for (ITYPE j = 0; j < numBlocks; ++j) {
+            addScaledProduct(B, S[j], &C[j * blockLen], l, RTYPE(-1));
+        }
     }
 }
 
@@ -98,7 +104,7 @@ Matrix<RTYPE, ITYPE> orthonormalizeCGS2(const Matrix<RTYPE, ITYPE>& B) {
         if (j > 0) {
             for (int pass = 0; pass < 2; ++pass) {
                 linalg::gemv(true,  n, j, RTYPE(1),  q, l, col.data(), 1, RTYPE(0), c.data(), 1);   // c = Q^T col
-                allreduceSum(c.data(), j);
+                allreduceSum(c.data(), j); // c = sum(Q^T col) over all ranks
                 linalg::gemv(false, n, j, RTYPE(-1), q, l, c.data(),   1, RTYPE(1), col.data(), 1); // col -= Q c
             }
         }
@@ -118,6 +124,7 @@ template <typename RTYPE, typename ITYPE>
 Matrix<RTYPE, ITYPE> orthonormalize(const Matrix<RTYPE, ITYPE>& B,
                                     const MPI_Utils<RTYPE, ITYPE>& mpi, OrthMethod method) {
     if (method == OrthMethod::TSQR) {
+        // ExplicitQRResult is a struct that holds the Q and R matrices from the TSQR factorization, in the tsqr_q.hpp
         ExplicitQRResult<RTYPE, ITYPE> qr = tsqr_q(B, mpi);   // <-- YOUR code
         Matrix<RTYPE, ITYPE> Q = std::move(qr.Q);              // R is not needed by RBK
         return Q;
@@ -128,11 +135,11 @@ Matrix<RTYPE, ITYPE> orthonormalize(const Matrix<RTYPE, ITYPE>& B,
 // max | S^T S - I | over the whole Krylov basis
 template <typename RTYPE, typename ITYPE>
 RTYPE basisOrthogonalityError(const std::vector<Matrix<RTYPE, ITYPE>>& S) {
-    const ITYPE nb = static_cast<ITYPE>(S.size());
-    const ITYPE l = S[0].getCols();
-    const size_t N = static_cast<size_t>(nb) * l;
+    const ITYPE nb = static_cast<ITYPE>(S.size()); // number of blocks in the basis
+    const ITYPE l = S[0].getCols(); // columns of each block
+    const size_t N = static_cast<size_t>(nb) * l; // total columns of the basis
     std::vector<RTYPE> G(N * N, RTYPE(0));
-
+    
     // block (i,j) of G = S_i^T S_j, written straight into G (leading dim N)
     for (ITYPE i = 0; i < nb; ++i)
         for (ITYPE j = 0; j < nb; ++j)
@@ -151,6 +158,12 @@ RTYPE basisOrthogonalityError(const std::vector<Matrix<RTYPE, ITYPE>>& S) {
 // 4. Small dense symmetric eigenproblem: LAPACK ?syevd (divide & conquer).
 //    On exit w = eigenvalues in ASCENDING order, V = eigenvectors as COLUMNS
 //    (row-major N x N).
+// Input:
+//   A: symmetric matrix (lower triangle stored)
+//   N: dimension of A
+// Output:
+//   w: eigenvalues in ASCENDING order
+//   V: eigenvectors as COLUMNS (row-major N x N)
 // ============================================================================
 template <typename RTYPE>
 void symmetricEigen(std::vector<RTYPE> A, int N, std::vector<RTYPE>& w, std::vector<RTYPE>& V) {
@@ -159,6 +172,36 @@ void symmetricEigen(std::vector<RTYPE> A, int N, std::vector<RTYPE>& w, std::vec
     V = std::move(A);
 }
 
+// small dense NON-symmetric eigenproblem (LAPACK ?geev)
+// Eigenvalues are sorted by the REAL part, larges forst: evals = real parts, evalsImag = imaginary part
+// VK (row-major) Nxk gets the eigenvectors of the first k as columns
+template <typename RTYPE>
+void generalEigen(std::vector<RTYPE> A, int N, int k,
+                  std::vector<RTYPE>& evals, std::vector<RTYPE>& evalsImag, std::vector<RTYPE>& VK) {
+    std::vector<RTYPE> wr(N), wi(N), VR(static_cast<size_t>(N) * N);
+    linalg::geev(N, A.data(), N, wr.data(), wi.data(), VR.data(), N);
+    
+    // order[i] = index of the eigenvalue for the i-th largest real part
+    std::vector<int> order(N);
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), 
+                [&](int a, int b) { return wr[a] > wr[b]; }); // sort by real part descending
+
+    for(int i = 0; i < N; ++i) {
+        evals[i] = wr[order[i]];
+        evalsImag[i] = wi[order[i]];
+    }
+
+    for(int c = 0; c < k; ++c) {
+        int j = order[c];
+        int col = (wi[j] < 0) ? j -1 : j; // complex pair: the real part is in the FIRST column of the pair
+        for(int r = 0; r < N; ++r) {
+            VK[static_cast<size_t>(r) * k + c] = VR[static_cast<size_t>(r) * N + col];
+        }
+    }
+
+    }
+    
 }  // end anonymous namespace
 
 
@@ -176,7 +219,7 @@ RBKResult<RTYPE, ITYPE> randomizedBlockKrylov(
     const ITYPE q  = static_cast<ITYPE>(params.depth);
     const ITYPE nb = q + 1;                 // number of blocks in the basis
     const ITYPE N  = nb * l;                // columns of the basis
-    const ITYPE k  = static_cast<ITYPE>(params.numPairs);
+    const ITYPE k  = static_cast<ITYPE>(params.numPairs);   // number of eigenpairs to return
 
     // ---- input checks (all ranks decide the same way, so nobody hangs) ----
     if (l == 0 || k == 0 || k > N) {
@@ -238,26 +281,35 @@ RBKResult<RTYPE, ITYPE> randomizedBlockKrylov(
 
     t0 = MPI_Wtime();
     allreduceSum(H.data(), static_cast<int>(H.size()));
-    for (ITYPE i = 0; i < N; ++i)                               // remove rounding asymmetry
-        for (ITYPE j = i + 1; j < N; ++j) {
-            RTYPE m = (H[static_cast<size_t>(i) * N + j] + H[static_cast<size_t>(j) * N + i]) / RTYPE(2);
-            H[static_cast<size_t>(i) * N + j] = m;
-            H[static_cast<size_t>(j) * N + i] = m;
+    if (params.symmetric) {
+        for (ITYPE i = 0; i < N; ++i)                               // remove rounding asymmetry
+            for (ITYPE j = i + 1; j < N; ++j) {
+                RTYPE m = (H[static_cast<size_t>(i) * N + j] + H[static_cast<size_t>(j) * N + i]) / RTYPE(2);
+                H[static_cast<size_t>(i) * N + j] = m;
+                H[static_cast<size_t>(j) * N + i] = m;
         }
+    }
 
     // small eigenproblem: rank 0 solves it, everybody receives the answer
-    std::vector<RTYPE> evals(N), Vk(static_cast<size_t>(N) * k);
+    std::vector<RTYPE> evals(N), evalsImag(N, RTYPE(0)), Vk(static_cast<size_t>(N) * k);
     if (mpi.getRank() == 0) {
-        std::vector<RTYPE> w, V;
-        symmetricEigen(H, static_cast<int>(N), w, V);         // ascending order
-        for (ITYPE i = 0; i < N; ++i) evals[i] = w[N - 1 - i];  // largest first
-        for (ITYPE r = 0; r < N; ++r)
-            for (ITYPE c = 0; c < k; ++c)
-                Vk[static_cast<size_t>(r) * k + c] = V[static_cast<size_t>(r) * N + (N - 1 - c)];
+        if (params.symmetric) {
+            std::vector<RTYPE> w, V;
+            symmetricEigen(H, static_cast<int>(N), w, V);         // ascending order
+            for (ITYPE i = 0; i < N; ++i) evals[i] = w[N - 1 - i];  // largest first
+            for (ITYPE r = 0; r < N; ++r)
+                for (ITYPE c = 0; c < k; ++c)
+                    Vk[static_cast<size_t>(r) * k + c] = V[static_cast<size_t>(r) * N + (N - 1 - c)];
+        } else {
+            generalEigen(H, static_cast<int>(N), static_cast<int>(k), evals, evalsImag, Vk);
+        }
     }
     MPI_Bcast(evals.data(), static_cast<int>(N), mpi_utils::getMPIType<RTYPE>(), 0, MPI_COMM_WORLD);
+    MPI_Bcast(evalsImag.data(), static_cast<int>(N), mpi_utils::getMPIType<RTYPE>(), 0, MPI_COMM_WORLD);
     MPI_Bcast(Vk.data(), static_cast<int>(N * k), mpi_utils::getMPIType<RTYPE>(), 0, MPI_COMM_WORLD);
     result.ritzValues = evals;
+    result.ritzValuesImag = evalsImag;  
+       
 
     // Ritz vectors:  X = S * Vk   (this rank's rows)
     Matrix<RTYPE, ITYPE> X = Matrix<RTYPE, ITYPE>::zeros(nLocal, k);

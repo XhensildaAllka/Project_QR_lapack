@@ -45,7 +45,7 @@ public:
     // get a column vector as a new matrix (strided BLAS copy)
     Matrix<RTYPE, ITYPE> getColumn(ITYPE j) const {
         Matrix<RTYPE, ITYPE> column(rows, 1);
-        //                 how many |        start |      jump |             destination | jump in destination
+        //                 how many |        start |      jump |           destination | jump in destination
         linalg::copy(static_cast<int>(rows), data + j, static_cast<int>(cols), column.data, 1);
         return column;
     }
@@ -66,7 +66,7 @@ public:
     static Matrix<RTYPE, ITYPE> stackVertical(const Matrix<RTYPE, ITYPE>& A, const Matrix<RTYPE, ITYPE>& B) {
         if (A.getCols() != B.getCols()) {
             throw std::invalid_argument("Matrices must have the same number of columns to stack vertically.");
-        }            std::copy(src, src + subCols, submatrix.data + static_cast<std::size_t>(i) * subCols);
+        }            
 
         Matrix<RTYPE, ITYPE> stacked(A.getRows() + B.getRows(), A.getCols());
         std::copy(A.data, A.data + A.numel(), stacked.data);
@@ -89,6 +89,8 @@ public:
         Matrix<RTYPE, ITYPE> C(m, n);
         if (m == 0 || n == 0) return C;
         if (kA == 0) { std::fill(C.data, C.data + C.numel(), RTYPE(0)); return C; }
+
+        // alpha = 1 and beta = 0, so C = op(A)·op(B).
         linalg::gemm(transA, transB, static_cast<int>(m), static_cast<int>(n), static_cast<int>(kA),
                      RTYPE(1), A.data, static_cast<int>(A.cols), B.data, static_cast<int>(B.cols),
                      RTYPE(0), C.data, static_cast<int>(n));
@@ -109,6 +111,8 @@ public:
             throw std::invalid_argument("Matrices must be the same size for subtraction.");
         }
         Matrix<RTYPE, ITYPE> result(A);
+        // result = A + (-1) * B
+        // A.numel() because the matrices are stored in row-major order, so we can treat them as flat arrays for axpy.
         linalg::axpy(static_cast<int>(A.numel()), RTYPE(-1), B.data, 1, result.data, 1);
         return result;
     }
@@ -165,7 +169,7 @@ public:
 
     Matrix<RTYPE, ITYPE> copy() const { return Matrix<RTYPE, ITYPE>(*this); }
 
-    // copy constructor
+    // copy constructor: to avoid double free, we need to allocate a new buffer and copy the data
     Matrix(const Matrix<RTYPE, ITYPE>& other) : rows(other.rows), cols(other.cols) {
         data = static_cast<RTYPE*>(std::malloc(numel() * sizeof(RTYPE)));
         if (other.data != nullptr) std::copy(other.data, other.data + numel(), data);
@@ -197,9 +201,13 @@ public:
     Matrix<RTYPE, ITYPE>& operator=(Matrix<RTYPE, ITYPE>&& other) noexcept {
         if (this != &other) {
             if (data != nullptr) std::free(data);
+
+            // PART 1: the new matrix TAKES other's memory
             data = other.data;
             rows = other.rows;
             cols = other.cols;
+
+            // PART 2: other FORGETS that memory
             other.data = nullptr;
             other.rows = 0;
             other.cols = 0;

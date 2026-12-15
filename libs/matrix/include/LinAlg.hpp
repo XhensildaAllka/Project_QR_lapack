@@ -115,8 +115,24 @@ inline void syevd(int n, float* A, int lda, float* w) {
     check(LAPACKE_ssyevd(LAPACK_ROW_MAJOR, 'V', 'U', n, A, lda, w), "ssyevd");
 }
 
+// General (NON-symmetric) eigenproblem: A v = lambda v, with LAPACK ?geev.
+// A is overwritten. On exit:
+//   eigenvalue j = wr[j] + i * wi[j]   (NOT sorted; complex ones come in conjugate pairs j, j+1)
+//   VR holds the right eigenvectors as COLUMNS (row-major n x n, leading dimension ldvr):
+//     real eigenvalue  -> column j is its eigenvector
+//     complex pair     -> columns j and j+1 are the real and imaginary parts of the eigenvector
+inline void geev(int n, double* A, int lda, double* wr, double* wi, double* VR, int ldvr){
+    check(LAPACKE_dgeev(LAPACK_ROW_MAJOR, 'N', 'V', n, A, lda, wr, wi, nullptr, n, VR, ldvr), "dgeev");
+}
+
+inline void geev(int n, float* A, int lda, float* wr, float* wi, float* VR, int ldvr){
+    check(LAPACKE_sgeev(LAPACK_ROW_MAJOR, 'N', 'V', n, A, lda, wr, wi, nullptr, n, VR, ldvr), "sgeev");
+}
+
+
 // "Modified LU" without pivoting:  A - S = L U,  S = diag(d), d_i = -sign(a_ii).
 // A is COLUMN-MAJOR (m x n, leading dim lda). On exit L (unit lower) and U overwrite A.
+// NOT USED ATM
 inline void laorhr_col_getrfnp(int m, int n, double* A, int lda, double* d) {
     int info = 0;
     dlaorhr_col_getrfnp_(&m, &n, A, &lda, d, &info);

@@ -13,12 +13,16 @@ template <typename RTYPE, typename ITYPE>
 QRResult<RTYPE, ITYPE> householder_qr(const Matrix<RTYPE, ITYPE>& A) {
     const ITYPE m = A.getRows();
     const ITYPE n = A.getCols();
-    const ITYPE b = std::min(m, n);
+    if (m < n) {
+        throw std::invalid_argument("householder_qr: the matrix must have at least as many rows as columns");
+    }
+    const ITYPE b = n; // it is applied in tall skiny matrixes, so number of columns should be less than number of rows
 
     QRResult<RTYPE, ITYPE> result(m, b);
 
     // W - working copy of the first b columns (for tall-skinny A, b == n: a plain copy), used in LAPACK
-    Matrix<RTYPE, ITYPE> W = (b == n) ? A.copy() : A.getSubmatrix(0, m - 1, 0, b - 1);
+    // We create W as a copy of A because LAPACK's geqrt will overwrite it with the Householder vectors and R, and A is const in this function.
+    Matrix<RTYPE, ITYPE> W = A.copy();
     result.T = Matrix<RTYPE, ITYPE>::zeros(b, b);
     if (b == 0) return result;
 

@@ -55,7 +55,7 @@ Matrix<RTYPE, ITYPE> constructExplicitQ(
     return Q;
 }
 
-
+// ExplicitQRResult is a struct that contains the explicit Q matrix and the R matrix from the QR factorization.
 template <typename RTYPE, typename ITYPE>
 ExplicitQRResult<RTYPE, ITYPE> tsqr_q(
     const Matrix<RTYPE, ITYPE>& A_local,

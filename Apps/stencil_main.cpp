@@ -39,9 +39,9 @@ int main(int argc, char* argv[]) {
         // ---- timed runs: repeat 100 times, accumulate the (max over ranks) timings and average them ----
         constexpr int TIMED_RUNS = 100;
         double sum[5] = {0, 0, 0, 0, 0};
-        double lastRitz = 0;
-        double lastResidual = 0;
-        double lastOrthErr = 0;
+        RTYPE lastRitz = 0;
+        RTYPE lastResidual = 0;
+        RTYPE lastOrthErr = 0;
 
         for (int r = 0; r < TIMED_RUNS; ++r){
             RBKResult<RTYPE, ITYPE> res = randomizedBlockKrylov(A, mpi, P);

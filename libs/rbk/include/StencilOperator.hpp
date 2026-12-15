@@ -8,10 +8,11 @@
 #include "MPI_Utils.hpp"
 
 template <typename RTYPE, typename ITYPE>
+// inherits from LinearOperator, so it must implement the pure virtual functions
 class StencilOperator : public LinearOperator<RTYPE, ITYPE> {   
     private:
-        ITYPE nLocal_; // the number of rows of A that wons a rank
-        ITYPE offset_; // the global row index of the frst row of the rank
+        ITYPE nLocal_; // the number of rows of A that owns a rank
+        ITYPE offset_; // the global row index of the first row of the rank
         ITYPE nGlobal_; // the number of rows of A
     
     public:
@@ -19,6 +20,8 @@ class StencilOperator : public LinearOperator<RTYPE, ITYPE> {
             : nLocal_(nLocal), offset_(offset), nGlobal_(nGlobal) {}
 
 
+        // override -> this is MY version of the parent's virtual function (LinearOperator);
+        //the compiler checks that the parent really has it (catches typos)
         ITYPE localRows() const override { return nLocal_; }
         ITYPE globalOffset() const override { return offset_; }
         
